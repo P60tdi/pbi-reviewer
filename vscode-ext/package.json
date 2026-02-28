@@ -1,0 +1,36 @@
+{
+  "name": "pbi-reviewer",
+  "displayName": "PBI Reviewer",
+  "description": "Scan PBIP projects and export Tabular Editor scripts.",
+  "version": "0.1.0",
+  "publisher": "local",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onCommand:pbi-reviewer.scanPbipProject"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "pbi-reviewer.scanPbipProject",
+        "title": "PBI Reviewer: Scan PBIP Project"
+      }
+    ]
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "lint": "echo \"No lint configured\"",
+    "pretest": "npm run compile"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.8",
+    "@types/vscode": "^1.90.0",
+    "typescript": "^5.5.4"
+  }
+}
