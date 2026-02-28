@@ -74,24 +74,42 @@ function showResultsWebview(
 
   panel.webview.onDidReceiveMessage(
     async (message: { type: string; actionIds: string[] }) => {
-      if (message.type !== "export-script") {
-        return;
-      }
-
       try {
-        const params = new URLSearchParams();
-        for (const id of message.actionIds) {
-          params.append("action_ids", id);
+        if (message.type === "export-script") {
+          const params = new URLSearchParams();
+          for (const id of message.actionIds) {
+            params.append("action_ids", id);
+          }
+
+          await postJson("/plan", { action_ids: message.actionIds });
+          const script = await getText(`/export/te2-script?${params.toString()}`);
+
+          const doc = await vscode.workspace.openTextDocument({
+            language: "csharp",
+            content: script
+          });
+          await vscode.window.showTextDocument(doc, vscode.ViewColumn.Beside);
+          return;
         }
 
-        await postJson("/plan", { action_ids: message.actionIds });
-        const script = await getText(`/export/te2-script?${params.toString()}`);
-
-        const doc = await vscode.workspace.openTextDocument({
-          language: "csharp",
-          content: script
-        });
-        await vscode.window.showTextDocument(doc, vscode.ViewColumn.Beside);
+        if (message.type === "export-bundle") {
+          const params = new URLSearchParams();
+          for (const id of message.actionIds) {
+            params.append("action_ids", id);
+          }
+          const raw = await getBytes(`/export/bundle?${params.toString()}`);
+          const uri = await vscode.window.showSaveDialog({
+            title: "Save PBI Reviewer Bundle",
+            filters: { Zip: ["zip"] },
+            saveLabel: "Save bundle",
+            defaultUri: vscode.Uri.file("pbi-reviewer-bundle.zip")
+          });
+          if (!uri) {
+            return;
+          }
+          await vscode.workspace.fs.writeFile(uri, raw);
+          vscode.window.showInformationMessage(`Saved bundle: ${uri.fsPath}`);
+        }
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
         vscode.window.showErrorMessage(`PBI Reviewer export failed: ${detail}`);
@@ -147,12 +165,20 @@ function renderHtml(scan: ScanResponse, recommendations: Action[]): string {
     <h3>Action Checklist</h3>
     <div class="action-list">${actionList || "<em>No recommendations available.</em>"}</div>
     <button id="exportScript">Export TE2 Script Preview</button>
+    <button id="exportBundle">Export Bundle ZIP</button>
     <script>
       const vscode = acquireVsCodeApi();
+      const selectedActionIds = () => Array.from(document.querySelectorAll("input[type='checkbox']:checked"))
+        .map((el) => el.value);
+
       document.getElementById("exportScript").addEventListener("click", () => {
-        const actionIds = Array.from(document.querySelectorAll("input[type='checkbox']:checked"))
-          .map((el) => el.value);
+        const actionIds = selectedActionIds();
         vscode.postMessage({ type: "export-script", actionIds });
+      });
+
+      document.getElementById("exportBundle").addEventListener("click", () => {
+        const actionIds = selectedActionIds();
+        vscode.postMessage({ type: "export-bundle", actionIds });
       });
     </script>
   </body>
@@ -190,6 +216,14 @@ async function getText(path: string): Promise<string> {
   return await response.text();
 }
 
+async function getBytes(path: string): Promise<Uint8Array> {
+  const response = await fetch(`${ENGINE_BASE_URL}${path}`);
+  if (!response.ok) {
+    throw new Error(await response.text());
+  }
+  return new Uint8Array(await response.arrayBuffer());
+}
+
 function escapeHtml(raw: string): string {
   return raw
     .replaceAll("&", "&amp;")
@@ -197,4 +231,3 @@ function escapeHtml(raw: string): string {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 }
-
