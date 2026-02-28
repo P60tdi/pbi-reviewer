@@ -25,33 +25,19 @@ type ScanResponse = {
 const ENGINE_BASE_URL = "http://localhost:8732";
 
 export function activate(context: vscode.ExtensionContext): void {
-  const command = vscode.commands.registerCommand("pbi-reviewer.scanPbipProject", async () => {
-    const picked = await vscode.window.showOpenDialog({
-      canSelectMany: false,
-      canSelectFolders: true,
-      canSelectFiles: false,
-      openLabel: "Select PBIP root folder"
-    });
-    if (!picked || picked.length === 0) {
+  const scanCommand = vscode.commands.registerCommand("pbi-reviewer.scanProject", async () => {
+    const projectPath = await resolveProjectPath();
+    if (!projectPath) {
       return;
     }
-
-    const projectPath = picked[0].fsPath;
-    await vscode.window.withProgress(
-      {
-        location: vscode.ProgressLocation.Notification,
-        title: "PBI Reviewer scan",
-        cancellable: false
-      },
-      async () => {
-        const scan = await postJson<ScanResponse>("/scan", { project_path: projectPath });
-        const recsResponse = await getJson<{ recommendations: Action[] }>("/recommendations");
-        showResultsWebview(context, scan, recsResponse.recommendations);
-      }
-    );
+    await runScan(context, projectPath);
   });
 
-  context.subscriptions.push(command);
+  const legacyCommand = vscode.commands.registerCommand("pbi-reviewer.scanPbipProject", async () => {
+    await vscode.commands.executeCommand("pbi-reviewer.scanProject");
+  });
+
+  context.subscriptions.push(scanCommand, legacyCommand);
 }
 
 export function deactivate(): void {
@@ -118,6 +104,64 @@ function showResultsWebview(
     undefined,
     context.subscriptions
   );
+}
+
+async function runScan(context: vscode.ExtensionContext, projectPath: string): Promise<void> {
+  await vscode.window.withProgress(
+    {
+      location: vscode.ProgressLocation.Notification,
+      title: "PBI Reviewer scan",
+      cancellable: false
+    },
+    async () => {
+      const scan = await postJson<ScanResponse>("/scan", { project_path: projectPath, ai_enabled: false });
+      const recsResponse = await getJson<{ recommendations: Action[] }>("/recommendations");
+      showResultsWebview(context, scan, recsResponse.recommendations);
+    }
+  );
+}
+
+async function resolveProjectPath(): Promise<string | undefined> {
+  const workspaceFolders = vscode.workspace.workspaceFolders;
+  if (!workspaceFolders || workspaceFolders.length === 0) {
+    return await pickFolderManually();
+  }
+
+  const detected = await detectWorkspaceProjects(workspaceFolders[0].uri.fsPath);
+  if (detected.length === 1) {
+    return detected[0];
+  }
+  if (detected.length > 1) {
+    const picked = await vscode.window.showQuickPick(
+      detected.map((path) => ({ label: path })),
+      { title: "Select PBIP project" }
+    );
+    return picked?.label;
+  }
+
+  vscode.window.showWarningMessage("No PBIP project auto-detected in workspace. Select a folder manually.");
+  return await pickFolderManually();
+}
+
+async function detectWorkspaceProjects(workspacePath: string): Promise<string[]> {
+  try {
+    const response = await getJson<{ projects: string[] }>(
+      `/detect?workspace_path=${encodeURIComponent(workspacePath)}`
+    );
+    return response.projects;
+  } catch {
+    return [];
+  }
+}
+
+async function pickFolderManually(): Promise<string | undefined> {
+  const picked = await vscode.window.showOpenDialog({
+    canSelectMany: false,
+    canSelectFolders: true,
+    canSelectFiles: false,
+    openLabel: "Select PBIP root folder"
+  });
+  return picked && picked.length > 0 ? picked[0].fsPath : undefined;
 }
 
 function renderHtml(scan: ScanResponse, recommendations: Action[]): string {

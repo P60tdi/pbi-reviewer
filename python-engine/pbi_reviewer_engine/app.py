@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
@@ -10,7 +11,14 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel
 
 from pbi_reviewer_engine.core.actions import PlanRequest, ScanRequest
-from pbi_reviewer_engine.core.service import export_bundle, export_te2_script, get_session, run_scan, selected_actions
+from pbi_reviewer_engine.core.service import (
+    detect_pbip_projects,
+    export_bundle,
+    export_te2_script,
+    get_session,
+    run_scan,
+    selected_actions,
+)
 
 app = FastAPI(title="pbi-reviewer-engine", version="0.1.0")
 
@@ -24,10 +32,15 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+@app.get("/detect")
+def detect(workspace_path: str) -> dict[str, list[str]]:
+    return {"projects": detect_pbip_projects(workspace_path)}
+
+
 @app.post("/scan")
 def scan_project(req: ScanRequest) -> dict:
     try:
-        state = run_scan(req.project_path)
+        state = run_scan(req.project_path, ai_enabled=req.ai_enabled)
     except Exception as exc:  # pragma: no cover
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"session_id": state.session_id, **state.scan_response.model_dump()}
@@ -45,7 +58,7 @@ def get_recommendations() -> dict:
 @app.post("/plan", response_model=PlanResponse)
 def plan_actions(req: PlanRequest) -> PlanResponse:
     actions = selected_actions(req.action_ids)
-    ordered = sorted(actions, key=lambda a: (a.risk.value, a.type.value, a.target))
+    ordered = sorted(actions, key=lambda a: (a.risk.value, a.type.value, json.dumps(a.target, sort_keys=True)))
     return PlanResponse(ordered_action_ids=[action.id for action in ordered])
 
 

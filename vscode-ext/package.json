@@ -11,11 +11,16 @@
     "Other"
   ],
   "activationEvents": [
+    "onCommand:pbi-reviewer.scanProject",
     "onCommand:pbi-reviewer.scanPbipProject"
   ],
   "main": "./out/extension.js",
   "contributes": {
     "commands": [
+      {
+        "command": "pbi-reviewer.scanProject",
+        "title": "PBI Reviewer: Scan Project"
+      },
       {
         "command": "pbi-reviewer.scanPbipProject",
         "title": "PBI Reviewer: Scan PBIP Project"

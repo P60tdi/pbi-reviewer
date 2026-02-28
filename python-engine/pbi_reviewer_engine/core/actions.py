@@ -7,12 +7,14 @@ from pydantic import BaseModel, Field
 
 
 class ActionType(str, Enum):
-    set_measure_display_folder = "SetMeasureDisplayFolder"
-    set_measure_format_string = "SetMeasureFormatString"
+    set_display_folder = "SetDisplayFolder"
+    set_format_string = "SetFormatString"
     hide_column = "HideColumn"
     delete_unused_measure = "DeleteUnusedMeasure"
     rename_measure = "RenameMeasure"
     patch_report_references = "PatchReportReferences"
+    create_relationship = "CreateRelationship"
+    m_rewrite_suggestion = "MRewriteSuggestion"
 
 
 class ActionScope(str, Enum):
@@ -22,7 +24,7 @@ class ActionScope(str, Enum):
 
 
 class ActionRisk(str, Enum):
-    low = "low"
+    safe = "safe"
     medium = "medium"
     high = "high"
 
@@ -30,16 +32,17 @@ class ActionRisk(str, Enum):
 class Action(BaseModel):
     id: str
     type: ActionType
-    scope: ActionScope
-    target: str
+    scope: list[ActionScope] = Field(default_factory=lambda: [ActionScope.model])
+    target: dict[str, Any] | str
     params: dict[str, Any] = Field(default_factory=dict)
     reason: str
-    risk: ActionRisk = ActionRisk.low
+    risk: ActionRisk = ActionRisk.safe
     confidence: float = Field(default=0.8, ge=0.0, le=1.0)
 
 
 class ScanRequest(BaseModel):
     project_path: str
+    ai_enabled: bool = False
 
 
 class PlanRequest(BaseModel):
